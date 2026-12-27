@@ -16,6 +16,7 @@ function loadShop() {
     PRICES: read('PRICES', /const PRICES=(\{[\s\S]*?\n\});/),
     BAGS: read('BAGS', /const BAGS=(\[[\s\S]*?\n\]);/),
     FRESH: read('FRESH', /const FRESH=(\{.*\});/),
+    SINGLES: read('SINGLES', /const SINGLES=(\[[\s\S]*?\n\]);/),
   };
   return shop;
 }
@@ -24,7 +25,7 @@ class BadRequest extends Error {}
 
 // Works out the real amount in paise. The amount sent by the browser is never trusted.
 function amountFor({ items, pickup, pin }) {
-  const { SHOP, PRICES, BAGS, FRESH } = loadShop();
+  const { SHOP, PRICES, BAGS, FRESH, SINGLES } = loadShop();
   if (!Array.isArray(items) || !items.length || items.length > 100) throw new BadRequest('Your order is empty.');
   let total = 0;
   for (const x of items) {
@@ -33,6 +34,14 @@ function amountFor({ items, pickup, pin }) {
     if (x.id === 'fresh') {
       if (!pickup && !FRESH.pin.test(String(pin))) throw new BadRequest('The fresh set is only for Tirupati.');
       total += FRESH.price * qty;
+      continue;
+    }
+    if (typeof x.id === 'string' && x.id.startsWith('s~')) {
+      const [, id, size] = x.id.split('~');
+      const item = SINGLES.find((i) => i[0] === id);
+      const each = item && Object.hasOwn(item[6], size) ? Number(item[6][size]) : 0;
+      if (!each) throw new BadRequest('One item has no fixed price. Please order it on WhatsApp.');
+      total += each * qty;
       continue;
     }
     const price = Object.hasOwn(PRICES, x.id) ? Number(PRICES[x.id]) : 0;
